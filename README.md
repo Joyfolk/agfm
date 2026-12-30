@@ -87,41 +87,8 @@ See `agfm help agents`.
 The skill in [skill/agfm](skill/agfm/SKILL.md) tells Claude Code and Codex when to use this. `make install-skill` links
 it into `~/.claude/skills` and `~/.codex/skills`, for the agents you have. An existing directory is left alone.
 
-## Design
-
-- `ops.go`: file operations. Nothing is deleted except to the Trash; an overwritten target goes there too.
-  A copy is written in a temporary directory (`.agfm-*.partial`) and renamed when complete. Directories are
-  replaced, not merged. A move to another volume is a copy, then the source goes to the Trash.
-- `peer.go`: the panels talk over unix sockets in `~/Library/Caches/agfm`, one per session and role.
-  Any process of the user can write there, so a request can only navigate, select, focus, preview and read the state.
-  A preview command from the user's settings runs only for a file on which the user has put the cursor.
-  The panels do not prove to each other who they are: a process that can write to this directory can pose as a missing
-  second panel and receive its previews. Do not give a sandbox write access there.
-- `preview.go`: Ctrl+Q makes one panel send its current path, and the other panel draws the content. Cloud files
-  that are not downloaded are not read.
-- `archive.go`: archives as read-only trees, through the system `tar`. Files are extracted one by one into a
-  temporary directory, which is deleted on leaving the archive unless an application got a file from it.
-- `picture.go`: a Quick Look thumbnail, drawn with the kitty graphics protocol and Unicode placeholders.
-- `actions.go`: kinds of files and the `!` menu. A new kind or action needs only the config.
-- `pick.go`: `agfm pick`. The window has its own socket, which gives the answer to the process that asked.
-- `commands.go`: the commands for other processes, one table for running, checking and help. `cli.go` is the client.
-- `config.go`: a configured command runs through `/bin/sh` with the path as an argument, never as code.
-- `agterm.go`: calls to `agtermctl`. A split cannot start with a command, so the launcher types it into
-  the new shell. An existing split is never typed into.
-- `AGFM_AGTERMCTL` replaces the `agtermctl` binary, for tests with canned dialog answers.
-
-## Development
-
-`make test` runs the tests, `make race-test` with the race detector, `make cover` with coverage. `make lint` runs go vet,
-staticcheck, golangci-lint and govulncheck; the Makefile sets the versions of the last three. Dependencies are in
-`vendor`: run `make tidy` after changing them. Pushing a tag `v*` publishes a release.
-
-`AGFM_TEST_VOLUMES="/Volumes/A /Volumes/B" make test` also tests moves between volumes. A must be case-sensitive with
-hard links, B case-insensitive. The test works in new directories that it deletes.
-
-## Not done
-
-Byte progress, directory merge, mouse, writing into archives, ssh, permissions.
+The panels talk over unix sockets in `~/Library/Caches/agfm`. Do not give a sandbox write access to this directory:
+a process that can write there can pose as a missing second panel and receive its previews.
 
 ## License
 

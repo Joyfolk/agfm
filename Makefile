@@ -19,6 +19,8 @@ dist:
 	rm dist/agfm
 	cd dist && shasum -a 256 agfm-macos-universal.tar.gz > agfm-macos-universal.tar.gz.sha256
 
+# AGFM_TEST_VOLUMES="/Volumes/A /Volumes/B" also tests moves between volumes, in new directories
+# that the test deletes. A must be case-sensitive with hard links, B case-insensitive.
 test:
 	go test ./...
 
