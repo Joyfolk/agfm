@@ -22,9 +22,42 @@ dist:
 test:
 	go test ./...
 
-lint:
+race-test:
+	go test -race -timeout 120s ./...
+
+cover:
+	go test -coverprofile=coverage.out ./...
+	go tool cover -html=coverage.out -o coverage.html
+
+# The same versions here and in GitHub Actions, whatever is installed.
+STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
+GOLANGCI := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.11.0
+
+lint: vet staticcheck golangci vulncheck
+
+vet:
 	go vet ./...
-	test -z "$$(gofmt -l .)"
+
+staticcheck:
+	go run $(STATICCHECK) ./...
+
+golangci:
+	go run $(GOLANGCI) run
+
+vulncheck:
+	go run $(GOVULNCHECK) ./...
+
+tidy:
+	go mod tidy
+	go mod vendor
+
+# Fails when go.mod, go.sum or vendor do not match the code.
+check-vendor:
+	go mod tidy -diff
+	go mod verify
+	go mod vendor -o .vendor-check
+	diff -r vendor .vendor-check; r=$$?; rm -rf .vendor-check; exit $$r
 
 # The skill for Claude Code and Codex, as symlinks. An existing directory is left alone.
 install-skill:
@@ -40,4 +73,4 @@ install: build
 	mkdir -p "$(HOME)/bin"
 	ln -sfn "$(CURDIR)/bin/agfm" "$(LINK)"
 
-.PHONY: build dist test lint install install-skill
+.PHONY: build dist test race-test cover lint vet staticcheck golangci vulncheck tidy check-vendor install install-skill

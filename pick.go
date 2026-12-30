@@ -202,14 +202,14 @@ func servePick(id string, pid int, gone func()) (deliver func(pickReply), err er
 		}
 		l.Close() // one asker
 		conns <- c
-		io.Copy(io.Discard, c) // returns when the other side closes
+		_, _ = io.Copy(io.Discard, c) // returns when the other side closes
 		gone()
 	}()
 	return func(r pickReply) {
 		select {
 		case c := <-conns:
-			c.SetDeadline(time.Now().Add(2 * time.Second))
-			json.NewEncoder(c).Encode(r)
+			_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+			_ = json.NewEncoder(c).Encode(r)
 			c.Close()
 		case <-time.After(time.Second):
 		}
@@ -219,7 +219,7 @@ func servePick(id string, pid int, gone func()) (deliver func(pickReply), err er
 
 func peerPID(c net.Conn) (pid int) {
 	if raw, err := c.(*net.UnixConn).SyscallConn(); err == nil {
-		raw.Control(func(fd uintptr) { pid, _ = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID) })
+		_ = raw.Control(func(fd uintptr) { pid, _ = unix.GetsockoptInt(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERPID) })
 	}
 	return pid
 }
@@ -289,7 +289,7 @@ func pickCommand(args []string) error {
 	}
 	defer c.Close()
 	if *timeout > 0 {
-		c.SetReadDeadline(time.Now().Add(time.Duration(*timeout) * time.Second))
+		_ = c.SetReadDeadline(time.Now().Add(time.Duration(*timeout) * time.Second))
 	}
 	var r pickReply
 	if err := json.NewDecoder(c).Decode(&r); errors.Is(err, os.ErrDeadlineExceeded) {

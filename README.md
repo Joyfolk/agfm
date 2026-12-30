@@ -28,7 +28,7 @@ If `~/bin` is not in your PATH, add `export PATH="$HOME/bin:$PATH"` to `~/.zshrc
 The binary is not notarized by Apple. If you download it with a browser, macOS blocks it. Remove the mark from the
 unpacked file with `xattr -d com.apple.quarantine ~/bin/agfm`.
 
-Or build it, with Go 1.25.6 or later:
+Or build it, with Go 1.26 or later:
 
 ```sh
 git clone https://github.com/Joyfolk/agfm && cd agfm
@@ -112,7 +112,9 @@ it into `~/.claude/skills` and `~/.codex/skills`, for the agents you have. An ex
 
 ## Development
 
-`make test` runs the tests, `make lint` checks the code. Pushing a tag `v*` publishes a release.
+`make test` runs the tests, `make race-test` with the race detector, `make cover` with coverage. `make lint` runs go vet,
+staticcheck, golangci-lint and govulncheck; the Makefile sets the versions of the last three. Dependencies are in
+`vendor`: run `make tidy` after changing them. Pushing a tag `v*` publishes a release.
 
 `AGFM_TEST_VOLUMES="/Volumes/A /Volumes/B" make test` also tests moves between volumes. A must be case-sensitive with
 hard links, B case-insensitive. The test works in new directories that it deletes.

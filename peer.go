@@ -91,7 +91,7 @@ func call(session, role string, req request) (reply, error) {
 	}
 	defer c.Close()
 	if req.Op != "do" || req.Cmd == "state" { // cd may read a slow archive
-		c.SetDeadline(time.Now().Add(2 * time.Second))
+		_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 	}
 	if err := json.NewEncoder(c).Encode(req); err != nil {
 		return r, err
@@ -168,12 +168,12 @@ func serve(session, role string, handle func(request) reply) (net.Listener, erro
 			slots <- struct{}{}
 			go func() {
 				defer func() { c.Close(); <-slots }()
-				c.SetDeadline(time.Now().Add(2 * time.Second))
+				_ = c.SetDeadline(time.Now().Add(2 * time.Second))
 				var req request
 				if json.NewDecoder(io.LimitReader(c, maxRequest)).Decode(&req) == nil {
 					rep := handle(req)
-					c.SetDeadline(time.Now().Add(2 * time.Second))
-					json.NewEncoder(c).Encode(rep)
+					_ = c.SetDeadline(time.Now().Add(2 * time.Second))
+					_ = json.NewEncoder(c).Encode(rep)
 				}
 			}()
 		}

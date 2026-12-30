@@ -429,7 +429,7 @@ const spareDisk = 1 << 30
 func freeSpace(dir string) (int64, error) {
 	var s unix.Statfs_t
 	err := unix.Statfs(dir, &s)
-	return int64(s.Bavail) * int64(s.Bsize), err
+	return int64(s.Bavail) * int64(s.Bsize), err //nolint:gosec // no volume has 2^63 blocks
 }
 
 // unpack extracts patterns, or everything, into a staging directory in dstDir, or into a new
@@ -530,9 +530,9 @@ func removeTree(dir string) {
 	if os.RemoveAll(dir) == nil {
 		return
 	}
-	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, _ error) error {
 		if d != nil && d.IsDir() {
-			os.Chmod(p, 0o700)
+			_ = os.Chmod(p, 0o700)
 		}
 		return nil
 	})

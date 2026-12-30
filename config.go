@@ -219,7 +219,7 @@ func (c config) lookup(name string, field func(rule) string) string {
 // searchPath adds the usual tool directories: a process started by a GUI application lacks them.
 func searchPath() string {
 	home, _ := os.UserHomeDir()
-	return os.Getenv("PATH") + ":/opt/homebrew/bin:/usr/local/bin:" + filepath.Join(home, ".local/bin")
+	return os.Getenv("PATH") + ":/opt/homebrew/bin:/usr/local/bin:" + filepath.Join(home, ".local", "bin")
 }
 
 func found(tool string) bool {
@@ -264,7 +264,7 @@ func loadView() viewState {
 	v := viewState{Columns: []string{"size", "mtime"}, DirsFirst: true, Hints: true, Sort: "name"}
 	if p, err := viewPath(); err == nil {
 		if b, err := os.ReadFile(p); err == nil {
-			json.Unmarshal(b, &v) // a broken file means defaults
+			_ = json.Unmarshal(b, &v) // a broken file means defaults
 		}
 	}
 	return v

@@ -42,7 +42,7 @@ view = "v {} | less"
 	if c, err := parseConfig(un); err != nil || c.lookup("a.json", view) != "jq -C . {} | less -R" {
 		t.Fatal("template examples:", err)
 	}
-	for _, bad := range []string{"colour = 1", "[colors]\ndirs = \"1\"", "[colors]\ndir = \"red\"", "[[files]]\nview = \"x\"", "[[files]]\nmatch = [\"[\"]", "[[files]]\nkind = [\"pictures\"]", "[[files]]\nkind = [\"images\"]\nactions = [{name = \"x\"}]"} {
+	for _, bad := range []string{"unknown = 1", "[colors]\ndirs = \"1\"", "[colors]\ndir = \"red\"", "[[files]]\nview = \"x\"", "[[files]]\nmatch = [\"[\"]", "[[files]]\nkind = [\"pictures\"]", "[[files]]\nkind = [\"images\"]\nactions = [{name = \"x\"}]"} {
 		if _, err := parseConfig(bad); err == nil {
 			t.Errorf("accepted %q", bad)
 		}

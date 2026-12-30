@@ -62,23 +62,23 @@ func (m *panel) goTo(p string) tea.Cmd {
 		m.fail(errors.New("need an absolute path"))
 		return nil
 	}
-	clear := filepath.Clean(p)
-	if strings.HasSuffix(p, "/") && clear != "/" {
-		p = clear + "/"
+	bare := filepath.Clean(p)
+	if strings.HasSuffix(p, "/") && bare != "/" {
+		p = bare + "/"
 	} else {
-		p = clear
+		p = bare
 	}
-	if fi, err := os.Stat(clear); err == nil {
+	if fi, err := os.Stat(bare); err == nil {
 		if fi.IsDir() {
-			m.chdir(clear, "")
+			m.chdir(bare, "")
 			return nil
 		}
 		if !strings.HasSuffix(p, "/") {
-			m.goToFile(clear)
+			m.goToFile(bare)
 			return nil
 		}
-	} else if _, lerr := os.Lstat(clear); lerr == nil { // a broken symlink
-		m.goToFile(clear)
+	} else if _, lerr := os.Lstat(bare); lerr == nil { // a broken symlink
+		m.goToFile(bare)
 		return nil
 	} else if !leadsIntoFile(p) {
 		m.fail(err)

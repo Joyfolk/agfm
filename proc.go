@@ -19,7 +19,7 @@ func runQuiet(cmd *exec.Cmd, keep bool) error {
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	if !keep && cmd.Process != nil {
-		killGroup(cmd)
+		_ = killGroup(cmd)
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
 		return nil

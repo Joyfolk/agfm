@@ -1,0 +1,86 @@
+version: "2"
+run:
+  issues-exit-code: 1
+linters:
+  default: none
+  enable:
+    - errcheck
+    # No goconst: key names, roles and column names read better in place.
+    - gocritic
+    - gocyclo
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
+    - nestif
+    - prealloc
+    - revive
+    - staticcheck
+    - unparam
+    - unused
+  settings:
+    gocritic:
+      disabled-checks:
+        - hugeParam
+        - rangeValCopy
+        - singleCaseSwitch
+      enabled-tags:
+        - diagnostic
+        - performance
+        - style
+    # Higher than in other projects: the panel and the command line are switches with many simple cases.
+    gocyclo:
+      min-complexity: 35
+    gosec:
+      excludes:
+        - G204 # running the programs from the settings is the purpose
+        - G702
+        - G703 # so is opening any path the user gives
+    govet:
+      enable:
+        - shadow
+    misspell:
+      locale: US
+      ignore-rules: # a word of the JSON output of "agfm pick"
+        - cancelled
+        - cancelling
+    nestif:
+      min-complexity: 9
+    revive:
+      enable-default-rules: true # a list of rules alone turns the others off
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - errcheck
+          - gocritic
+          - gosec
+          - prealloc
+        path: _test\.go
+      # The key and message dispatchers.
+      - linters:
+          - gocyclo
+        path: ^panel\.go$
+        text: "\\(\\*panel\\)\\.(update|key)`"
+      # A new err in an inner block is the usual Go form.
+      - linters:
+          - govet
+        text: 'shadow: declaration of "err"'
+      # These walk agfm's own locked temporary directory.
+      - linters:
+          - gosec
+        path: ^archive\.go$
+        text: G122
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    generated: lax

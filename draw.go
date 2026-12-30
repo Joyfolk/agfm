@@ -104,7 +104,7 @@ func (m *panel) shown() (cs []column, nameWidth int) {
 
 func (m *panel) fields() tea.Cmd {
 	v := m.view
-	items := []choice{}
+	items := make([]choice, 0, len(columns)+3)
 	for _, c := range columns {
 		items = append(items, choice{c.id, "Column: " + c.title, slices.Contains(v.Columns, c.id)})
 	}
@@ -139,7 +139,7 @@ func (m *panel) storeView(v viewState) statusMsg {
 	err := v.save()
 	if err == nil {
 		m.send(viewMsg{})
-		call(m.a.session, otherRole(m.role), request{Op: "view"}) // no peer is fine
+		m.tellPeer(request{Op: "view"})
 	}
 	return statusMsg{err: err}
 }
@@ -194,7 +194,7 @@ func sortEntries(es []entry, dirsFirst bool, by string) {
 }
 
 func (m *panel) sorting() tea.Cmd {
-	var items []choice
+	items := make([]choice, 0, 2*len(sorts))
 	for _, s := range sorts {
 		items = append(items, choice{s.id, s.label, m.view.Sort == s.id},
 			choice{"-" + s.id, "  reversed", m.view.Sort == "-"+s.id})
@@ -317,13 +317,14 @@ func cell(s string, w int, right bool) string {
 func (m *panel) row(e entry, cur bool, cs []column, nameWidth int) string {
 	style := lipgloss.NewStyle()
 	color := cmp.Or(m.cfg.lookup(e.name, func(r rule) string { return r.Color }), m.cfg.kindColor(e.name))
-	if color != "" && !e.dir && !e.link {
+	switch {
+	case color != "" && !e.dir && !e.link:
 		style = style.Foreground(lipgloss.Color(color))
-	} else if e.dir {
+	case e.dir:
 		style = m.st.dir
-	} else if e.link {
+	case e.link:
 		style = m.st.link
-	} else if e.exec {
+	case e.exec:
 		style = m.st.exec
 	}
 	mark := " "

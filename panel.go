@@ -363,7 +363,7 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 		m.focused = false
 	case tickMsg:
 		// Changes made by other programs show up within a second.
-		if fi, err := os.Stat(m.dir); err != nil && m.busy {
+		if fi, err := os.Stat(m.dir); err != nil && m.busy { //nolint:revive // nothing to do is the point
 			// The operation was started for this directory.
 		} else if err != nil {
 			dir := m.dir
@@ -465,7 +465,8 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 			if msg.clear {
 				m.selected = map[string]bool{}
 			}
-			if msg.arc != nil {
+			switch {
+			case msg.arc != nil:
 				if msg.dir != "" {
 					go m.arc.closeAll()
 					m.dir = msg.dir
@@ -473,17 +474,18 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 					m.announceDir()
 				}
 				m.inArchive(msg.arc, msg.arc.inner, msg.cursor)
-			} else if msg.cd != "" {
+			case msg.cd != "":
 				m.chdir(msg.cd, "")
-			} else {
+			default:
 				m.reload(msg.cursor)
 			}
 		}
-		if msg.err != nil && errors.Is(msg.err, errCancelled) {
+		switch {
+		case errors.Is(msg.err, errCancelled):
 			m.say(msg.err.Error())
-		} else if msg.err != nil {
+		case msg.err != nil:
 			m.fail(msg.err)
-		} else if msg.text != "" || msg.done {
+		case msg.text != "" || msg.done:
 			m.say(msg.text)
 		}
 		if msg.done {
@@ -825,8 +827,11 @@ func (m *panel) finish() {
 	m.arc.closeAll()
 }
 
+// tellPeer sends a request whose answer does not matter; no peer is fine.
+func (m *panel) tellPeer(r request) { _, _ = call(m.a.session, otherRole(m.role), r) }
+
 func (m *panel) notifyPeer() {
-	call(m.a.session, otherRole(m.role), request{Op: "refresh"}) // no peer is fine
+	m.tellPeer(request{Op: "refresh"})
 }
 
 func (m *panel) enter() tea.Cmd {
@@ -977,10 +982,10 @@ func (m *panel) viewFile() tea.Cmd {
 		m.say(fmt.Sprintf("%s: %s in %d files", e.name, human(size), files))
 		return nil
 	}
-	path := filepath.Join(m.dir, e.name)
+	full := filepath.Join(m.dir, e.name)
 	if e.dir {
 		return m.background("counting "+e.name+" (Esc cancels)", func(ctx context.Context) statusMsg {
-			size, files, err := dirSize(ctx, path)
+			size, files, err := dirSize(ctx, full)
 			return statusMsg{text: fmt.Sprintf("%s: %s in %d files", e.name, human(size), files), err: err}
 		})
 	}
@@ -1025,7 +1030,7 @@ func (m *panel) settings() tea.Cmd {
 				st.text = "settings applied"
 			}
 			m.send(viewMsg{}) // reads both the config and the columns
-			call(m.a.session, otherRole(m.role), request{Op: "view"})
+			m.tellPeer(request{Op: "view"})
 		}
 		return st
 	})
@@ -1099,8 +1104,8 @@ func (m *panel) help() tea.Cmd {
 }
 
 func dirSize(ctx context.Context, root string) (size int64, files int, err error) {
-	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
 	}
 	err = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {

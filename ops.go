@@ -98,9 +98,9 @@ func (t transfer) run(ctx context.Context, srcs []string, dstDir string) (int, e
 			}
 		}
 		// A question may have been open for long.
-		if real, err := filepath.EvalSymlinks(dstDir); err != nil {
+		if now, err := filepath.EvalSymlinks(dstDir); err != nil {
 			return done, err
-		} else if real != dstDir {
+		} else if now != dstDir {
 			return done, fmt.Errorf("%s now leads to another directory", dstDir)
 		}
 		if err := notStaging(dstDir); err != nil {
@@ -153,23 +153,23 @@ func check(src, dstDir, target string) (exists bool, err error) {
 // inside reports whether dir is ancestor or lies under it. It compares inodes, not strings, so
 // symlinks and case-insensitive names cannot fool it.
 func inside(dir string, ancestor os.FileInfo) (bool, error) {
-	real, err := filepath.EvalSymlinks(dir)
+	at, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return false, err
 	}
 	for {
-		fi, err := os.Stat(real)
+		fi, err := os.Stat(at)
 		if err != nil {
 			return false, err
 		}
 		if os.SameFile(fi, ancestor) {
 			return true, nil
 		}
-		up := filepath.Dir(real)
-		if up == real {
+		up := filepath.Dir(at)
+		if up == at {
 			return false, nil
 		}
-		real = up
+		at = up
 	}
 }
 
@@ -244,7 +244,7 @@ func newLocked(parent, pattern string) (staging, error) {
 	s := staging{dir: dir}
 	if s.lock, err = os.Open(dir); err == nil {
 		s.fi, err = s.lock.Stat()
-		unix.Flock(int(s.lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) // a volume without locks: only the odd name protects it
+		_ = unix.Flock(int(s.lock.Fd()), unix.LOCK_EX|unix.LOCK_NB) // a volume without locks: only the odd name protects it
 	}
 	return s, err
 }
@@ -258,15 +258,15 @@ func (s staging) remove() {
 
 // notStaging refuses a directory in which an operation is running.
 func notStaging(dir string) error {
-	real, err := filepath.EvalSymlinks(dir)
+	at, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return err
 	}
-	for ; real != "/" && real != "."; real = filepath.Dir(real) {
-		if !strings.HasPrefix(strings.ToLower(filepath.Base(real)), ".agfm-") {
+	for ; at != "/" && at != "."; at = filepath.Dir(at) {
+		if !strings.HasPrefix(strings.ToLower(filepath.Base(at)), ".agfm-") {
 			continue
 		}
-		f, err := os.OpenFile(real, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NONBLOCK, 0)
+		f, err := os.OpenFile(at, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NONBLOCK, 0)
 		if errors.Is(err, unix.ENOTDIR) {
 			continue
 		}

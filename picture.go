@@ -91,7 +91,7 @@ func (p *picture) place(maxCols, maxRows int) string {
 	var b strings.Builder
 	data := base64.StdEncoding.EncodeToString(p.png)
 	head := fmt.Sprintf("a=T,U=1,f=100,i=%d,c=%d,r=%d,q=2,", p.id, cols, rows)
-	for len(data) > 0 {
+	for data != "" {
 		n, more := min(4096, len(data)), 1
 		if n == len(data) {
 			more = 0

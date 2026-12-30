@@ -213,7 +213,7 @@ func (a agterm) notifyIfAway(title, text string) {
 		}
 	}
 	if err == nil {
-		a.ctl("", "notify", clean(text), "--title", clean(title), "--target", a.session)
+		_, _ = a.ctl("", "notify", clean(text), "--title", clean(title), "--target", a.session)
 	}
 }
 

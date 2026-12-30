@@ -368,7 +368,7 @@ func (m *panel) endPeerPreview() {
 		m.quickMu.Lock()
 		defer m.quickMu.Unlock()
 		if m.quickGen.Load() == gen {
-			call(m.a.session, otherRole(m.role), request{Op: "preview"})
+			m.tellPeer(request{Op: "preview"})
 		}
 	}()
 }
@@ -390,7 +390,7 @@ func (m *panel) previewKey(s string) tea.Cmd {
 		m.pv.top = 1 << 30
 	case "esc", "ctrl+q", "f15", "f3", "f10", "backspace":
 		m.stopPreview()
-		go call(m.a.session, otherRole(m.role), request{Op: "quick-off"})
+		go m.tellPeer(request{Op: "quick-off"})
 	}
 	return nil
 }
