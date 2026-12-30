@@ -1,0 +1,74 @@
+# agfm settings. Open panels pick up changes within a second.
+# Columns, hidden files and sorting are set in the panel: keys "," and ";".
+
+# Shell for Ctrl+D. Default: $SHELL.
+# shell = "/opt/homebrew/bin/fish"
+
+# Go layout of the Modified column: https://pkg.go.dev/time#pkg-constants
+# time_format = "2006-01-02 15:04"
+
+# Over this size an archive is big: browsing it allows only what works without unpacking all of it.
+# A big zip, iso or plain tar can be entered and its files taken out one by one, a big 7z or rar only
+# listed, a big tar.gz not even that. A single file inside is viewed only up to this size.
+# big_archive = "200M"
+
+# Colors: 0-15 come from the agterm theme, 16-255 are the xterm palette, "#rrggbb" is exact.
+# An empty cursor or header means reverse video; otherwise it is the background.
+[colors]
+# dir = "4"
+# link = "6"
+# exec = "2"
+# selected = "11"
+# error = "1"
+# key = "4"
+# header = ""
+# cursor = "#264f78"
+# Kinds of files, see [kinds]; "" means no color. Everything else has the plain text color.
+# code = "14"
+# config = "109"
+# text = "3"
+# documents = "3"
+# images = "5"
+# video = "5"
+# audio = "5"
+# archives = "1"
+# packages = "1"
+# binaries = "2"
+
+# Kinds are categories of files. Built in: code, config, text, documents, images, video, audio,
+# archives, packages (pkg, dmg), binaries. A line here replaces the kind of that name or adds a new one, which can then
+# have a line in [colors] too.
+[kinds]
+# notes = ["todo*", "*.note"]
+
+# Programs by file. A rule names patterns (match), kinds (kind) or both. For each field the first
+# matching rule that sets it wins, then the defaults.
+#   view     F3          edit  F4          open  Enter
+#   preview  output shown in the other panel (Ctrl+Q); runs on every cursor move, keep it fast
+#   color    color of the name
+#   actions  entries of the "!" menu; those of all matching rules are joined
+# A command runs in a terminal over the session. "!" in front runs it without one, for GUI programs.
+# {} is the file (in an action: all selected files); without {} it goes last. $AGFM_OTHER is the
+# directory of the other panel.
+# Built-in values: @image, @markdown and @html (view, open), @picture and @archive
+# (preview), @browse (open), which enters an archive, and @menu (open), which makes Enter show the
+# actions menu.
+#
+# [[files]]
+# kind = ["code"]
+# edit = "!zed"
+# open = "nvim"
+#
+# [[files]]
+# kind = ["images"]
+# open = "@menu"
+# actions = [
+#   { name = "Edit in Preview", run = "!open -a Preview" },
+#   { name = "Size and color profile", run = "sips -g all", wait = true },
+# ]
+#
+# [[files]]
+# match = ["*.json"]
+# view = "jq -C . {} | less -R"
+# preview = "jq -C ."
+# color = "5"
