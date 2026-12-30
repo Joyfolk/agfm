@@ -47,13 +47,14 @@ type (
 		text   string
 		err    error
 		done   bool
-		cursor string     // entry to put the cursor on
-		clear  bool       // drop the selection
-		arc    *archive   // enter it
-		dir    string     // where it lies, if that is not the current directory
-		cd     string     // go there
-		view   *viewState // use it
-		two    bool       // a second panel has started
+		cursor string          // entry to put the cursor on
+		clear  bool            // drop the selection
+		arc    *archive        // enter it
+		dir    string          // where it lies, if that is not the current directory
+		cd     string          // go there
+		view   *viewState      // use it
+		two    bool            // a second panel has started
+		marks  map[string]bool // select these
 	}
 	progressMsg string
 	sortMsg     string
@@ -110,6 +111,9 @@ type panel struct {
 	start   panelOptions
 	pick    *picker // set when the panel only chooses files
 	prog    *tea.Program
+
+	clicked   string // the last clicked entry
+	clickedAt time.Time
 
 	mu     sync.Mutex // guards shared, which the socket goroutine reads
 	shared reply
@@ -183,6 +187,9 @@ func (m *panel) handle(r request) reply {
 func (m *panel) share() {
 	m.mu.Lock()
 	m.shared = reply{Dir: m.dir, Busy: m.busy, Archive: m.arc != nil, Ready: m.ready, Fault: m.fault, Leaving: m.closing}
+	if m.arc != nil && m.arc.parent == nil {
+		m.shared.File, m.shared.Inner = m.arc.file, m.arc.inner
+	}
 	m.mu.Unlock()
 }
 
@@ -336,7 +343,7 @@ func (m *panel) Init() tea.Cmd {
 	if m.pick == nil {
 		addHistory(m.dir)
 	}
-	cmds := []tea.Cmd{tick(), tea.SetWindowTitle("agfm")}
+	cmds := []tea.Cmd{m.mouse(), tick(), tea.SetWindowTitle("agfm")}
 	if m.start.at != m.dir {
 		cmds = append(cmds, func() tea.Msg { return goToMsg(m.start.at) })
 	}
@@ -380,9 +387,12 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 			m.status = ""
 			m.loadConfig()
 		}
-		return tick()
+		return tea.Batch(tick(), m.reopen())
 	case refreshMsg:
 		m.reload("")
+		return m.reopen()
+	case tea.MouseMsg:
+		return m.click(msg)
 	case viewMsg:
 		own := m.view.Sort
 		m.view = loadView()
@@ -390,6 +400,7 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 		m.loadConfig()
 		m.view.Sort = own
 		m.reload("")
+		return m.mouse()
 	case goToMsg:
 		cmd := m.goTo(string(msg))
 		if !m.busy {
@@ -465,10 +476,16 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 			if msg.clear {
 				m.selected = map[string]bool{}
 			}
+			if msg.marks != nil {
+				m.selected, m.quiet = msg.marks, map[string]bool{}
+			}
 			switch {
 			case msg.arc != nil:
-				if msg.dir != "" {
+				if msg.arc.parent == nil {
 					go m.arc.closeAll()
+				}
+				m.quickKey = "" // the preview may show the old contents
+				if msg.dir != "" {
 					m.dir = msg.dir
 					m.remember()
 					m.announceDir()
@@ -494,6 +511,7 @@ func (m *panel) update(msg tea.Msg) tea.Cmd {
 				m.waiter(msg.err)
 				m.waiter = nil
 			}
+			return m.mouse() // a program may have had the terminal
 		}
 	case tea.KeyMsg:
 		// Only a key that moves the cursor, marks or previews says that the user means this file.
@@ -604,7 +622,7 @@ func (m *panel) key(k tea.KeyMsg) tea.Cmd {
 	if m.pv != nil && !slices.Contains([]string{"tab", "f1", "f10", "ctrl+u", "ctrl+d", "ctrl+o"}, s) || m.pv != nil && m.start.single {
 		return m.previewKey(s)
 	}
-	if m.arc != nil && slices.Contains([]string{"f2", "f18", "f4", "f6", "f7", "f8", "delete"}, s) {
+	if m.arc != nil && slices.Contains([]string{"f2", "f18", "f4", "f6", "f7", "+"}, s) {
 		m.fail(errReadOnly)
 		return nil
 	}
@@ -675,6 +693,8 @@ func (m *panel) key(k tea.KeyMsg) tea.Cmd {
 	case ".":
 		m.view.Hidden = !m.view.Hidden
 		return m.saveView()
+	case "+":
+		return m.compare()
 	case "!":
 		return m.menu(m.targetEntries())
 	case ",":
@@ -875,7 +895,7 @@ func (m *panel) copyOut() tea.Cmd {
 			}
 		}
 		m.send(progressMsg("Unpacking " + describeEntries(es) + " (Esc cancels)"))
-		n, err := a.copyOut(ctx, files.members, dst, transfer{resolve: m.a.conflict})
+		n, err := a.copyOut(ctx, files.members, dst, m.copier("Unpack", false))
 		m.notifyPeer()
 		text := fmt.Sprintf("copied %d of %d", n, len(es))
 		if errors.Is(err, errCancelled) {
@@ -899,6 +919,11 @@ func (m *panel) transfer(move bool) tea.Cmd {
 	}
 	dir := m.dir
 	return m.background("", func(ctx context.Context) statusMsg {
+		if !m.start.single {
+			if p, err := call(m.a.session, otherRole(m.role), request{Op: "state"}); err == nil && p.Archive {
+				return m.addToArchive(ctx, p.File, p.Inner, srcs, move)
+			}
+		}
 		dst, err := m.peerDir(dir)
 		if err != nil {
 			return statusMsg{err: err}
@@ -908,10 +933,7 @@ func (m *panel) transfer(move bool) tea.Cmd {
 				return statusMsg{err: err}
 			}
 		}
-		t := transfer{move: move, resolve: m.a.conflict, progress: func(i, n int, name string) {
-			m.send(progressMsg(fmt.Sprintf("%s %d/%d %s (Esc cancels)", verb, i, n, name)))
-		}}
-		n, err := t.run(ctx, srcs, dst)
+		n, err := m.copier(verb, move).run(ctx, srcs, dst)
 		m.notifyPeer()
 		text := fmt.Sprintf("%s %d of %d", past, n, len(srcs))
 		if errors.Is(err, errCancelled) {
@@ -925,6 +947,9 @@ func (m *panel) transfer(move bool) tea.Cmd {
 }
 
 func (m *panel) trash() tea.Cmd {
+	if m.arc != nil {
+		return m.removeFromArchive()
+	}
 	ps := m.targets()
 	if ps == nil {
 		return nil
@@ -956,6 +981,9 @@ func (m *panel) mkdir() tea.Cmd {
 }
 
 func (m *panel) rename() tea.Cmd {
+	if len(m.selected) > 1 {
+		return m.renameMany()
+	}
 	e, ok := m.current()
 	if !ok {
 		return nil

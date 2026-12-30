@@ -135,7 +135,7 @@ func (m *panel) pickKey(s string) (cmd tea.Cmd, done bool) {
 		"up", "down", "left", "right", "pgup", "pgdown", "home", "end":
 		return nil, false
 	default:
-		if r := []rune(s); len(r) == 1 && !strings.ContainsAny(s, "!=") {
+		if r := []rune(s); len(r) == 1 && !strings.ContainsAny(s, "!=+") {
 			return nil, false // letters find
 		}
 		m.fail(errors.New("not here: this window only chooses files"))

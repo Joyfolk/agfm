@@ -156,6 +156,30 @@ func (a agterm) conflict(target string) Decision {
 	return Cancel
 }
 
+// conflictDirs asks the same about two directories.
+func (a agterm) conflictDirs(target string) Decision {
+	r, err := a.dialog("", append(a.askArgs("Directory already exists"),
+		"--message="+clean(target)+" (Merge asks about files that exist in both; Replace sends the old directory to the Trash)",
+		"--button", "m=Merge", "--button", "s=Skip", "--button", "ma=Merge all", "--button", "sa=Skip all",
+		"--button", "r=Replace", "--button", "c=Cancel", "--hotkey", "m=m", "--hotkey", "s=s", "--default", "m", "--cancel", "c")...)
+	if err != nil || r.Result != "answered" {
+		return Cancel
+	}
+	switch r.ID {
+	case "m":
+		return Merge
+	case "ma":
+		return MergeAll
+	case "s":
+		return Skip
+	case "sa":
+		return SkipAll
+	case "r":
+		return Overwrite
+	}
+	return Cancel
+}
+
 // pickDir offers recent directories; a typed path is accepted too.
 func (a agterm) pickDir(items []string) (string, error) {
 	args := []string{"pick", "open", "--prompt", "Go to directory", "--allow-custom"}

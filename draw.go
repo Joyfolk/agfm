@@ -104,19 +104,20 @@ func (m *panel) shown() (cs []column, nameWidth int) {
 
 func (m *panel) fields() tea.Cmd {
 	v := m.view
-	items := make([]choice, 0, len(columns)+3)
+	items := make([]choice, 0, len(columns)+4)
 	for _, c := range columns {
 		items = append(items, choice{c.id, "Column: " + c.title, slices.Contains(v.Columns, c.id)})
 	}
 	items = append(items, choice{"hidden", "Hidden files", v.Hidden},
-		choice{"dirsfirst", "Directories first", v.DirsFirst}, choice{"hints", "Key bar", v.Hints})
+		choice{"dirsfirst", "Directories first", v.DirsFirst}, choice{"hints", "Key bar", v.Hints},
+		choice{"mouse", "Mouse (Shift selects text)", v.Mouse})
 	return m.background("", func(context.Context) statusMsg {
 		ids, ok, err := m.a.choose("Show in both panels", true, items)
 		if err != nil || !ok {
 			return statusMsg{err: err}
 		}
 		has := func(id string) bool { return slices.Contains(ids, id) }
-		n := viewState{Columns: []string{}, Hidden: has("hidden"), DirsFirst: has("dirsfirst"), Hints: has("hints"), Sort: v.Sort}
+		n := viewState{Columns: []string{}, Hidden: has("hidden"), DirsFirst: has("dirsfirst"), Hints: has("hints"), Mouse: has("mouse"), Sort: v.Sort}
 		for _, c := range columns {
 			if has(c.id) {
 				n.Columns = append(n.Columns, c.id)
@@ -361,21 +362,26 @@ func (m *panel) hints() string {
 	if !m.focused {
 		return ""
 	}
-	all := []struct {
-		key, label string
-		rank       int
-	}{{"1", "Help", 0}, {"2", "Rename", 6}, {"3", "View", 3}, {"4", "Edit", 4}, {"5", "Copy", 1},
+	keys, step := m.barKeys()
+	var b strings.Builder
+	for _, h := range keys {
+		b.WriteString(m.st.key.Render(h.key) + " " + fit(h.label, max(1, step-2), false))
+	}
+	return b.String()
+}
+
+type barKey struct {
+	key, label string
+	rank       int
+}
+
+// barKeys are the keys that fit, and the width of each.
+func (m *panel) barKeys() (keys []barKey, step int) {
+	all := []barKey{{"1", "Help", 0}, {"2", "Rename", 6}, {"3", "View", 3}, {"4", "Edit", 4}, {"5", "Copy", 1},
 		{"6", "Move", 2}, {"7", "Mkdir", 7}, {"8", "Trash", 5}, {"9", "Go", 8}, {"0", "Quit", 9}}
 	const need = 9 // digit, space, the longest label, gap
 	n := min(len(all), max(1, m.w/need))
-	step := m.w / n
-	var b strings.Builder
-	for _, h := range all {
-		if h.rank < n {
-			b.WriteString(m.st.key.Render(h.key) + " " + fit(h.label, max(1, step-2), false))
-		}
-	}
-	return b.String()
+	return slices.DeleteFunc(all, func(h barKey) bool { return h.rank >= n }), m.w / n
 }
 
 // pickHints names the keys in words, for a user who did not open this window. What Enter does

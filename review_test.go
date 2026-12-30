@@ -402,7 +402,7 @@ func TestArchiveTricks(t *testing.T) {
 	}
 
 	os.WriteFile(dir+"/broken.tar.gz", append([]byte("\x1f\x8b\x08\x00"), bytes.Repeat([]byte{7}, 99)...), 0o644)
-	if err := extractAll(context.Background(), []string{dir + "/broken.tar.gz"}, dir+"/out"); err == nil {
+	if err := extractAll(context.Background(), []string{dir + "/broken.tar.gz"}, dir+"/out", nil); err == nil {
 		t.Error("a broken archive is fine")
 	}
 	if es, _ := os.ReadDir(dir + "/out"); len(es) != 1 {
@@ -460,7 +460,7 @@ func TestExtractKeepsUmask(t *testing.T) {
 	old := syscall.Umask(0o077)
 	defer syscall.Umask(old)
 	os.Mkdir(dir+"/out", 0o755)
-	if err := extractAll(context.Background(), []string{dir + "/a.tar"}, dir+"/out"); err != nil {
+	if err := extractAll(context.Background(), []string{dir + "/a.tar"}, dir+"/out", nil); err != nil {
 		t.Fatal(err)
 	}
 	if fi, _ := os.Stat(dir + "/out/a"); fi.Mode().Perm() != 0o700 {

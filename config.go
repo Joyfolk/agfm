@@ -249,6 +249,7 @@ type viewState struct {
 	Hidden    bool     `json:"hidden"`
 	DirsFirst bool     `json:"dirs_first"`
 	Hints     bool     `json:"hints"`
+	Mouse     bool     `json:"mouse"`
 	Sort      string   `json:"sort"` // a key of sorts, "-" in front reverses; each panel may differ until restart
 }
 
@@ -261,7 +262,7 @@ func viewPath() (string, error) {
 }
 
 func loadView() viewState {
-	v := viewState{Columns: []string{"size", "mtime"}, DirsFirst: true, Hints: true, Sort: "name"}
+	v := viewState{Columns: []string{"size", "mtime"}, DirsFirst: true, Hints: true, Mouse: true, Sort: "name"}
 	if p, err := viewPath(); err == nil {
 		if b, err := os.ReadFile(p); err == nil {
 			_ = json.Unmarshal(b, &v) // a broken file means defaults

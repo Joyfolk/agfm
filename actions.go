@@ -91,6 +91,8 @@ var builtinActions = []rule{
 		{Name: "Quick Look", Run: "!qlmanage -p {} >/dev/null 2>&1"},
 		{Name: "Reveal in Finder", Run: "!open -R"},
 		{Name: "File type", Run: "file --", Wait: true},
+		{Name: "Compress", Run: "@compress"},
+		{Name: "Permissions", Run: "@chmod"},
 	}},
 }
 
@@ -222,7 +224,7 @@ func (m *panel) peerDir(here string) (string, error) {
 	}
 	peer, err := call(m.a.session, otherRole(m.role), request{Op: "state"})
 	if err == nil && peer.Archive {
-		err = errors.New("the other panel is in an archive, which is read-only")
+		err = errors.New("the other panel is in an archive: this needs a directory there")
 	}
 	return peer.Dir, err
 }
@@ -248,6 +250,9 @@ func (m *panel) menu(es []entry) tea.Cmd {
 			open = "!open"
 		}
 		acts = slices.Insert(acts, 0, action{Name: "Open", Run: open})
+	}
+	if m.arc != nil {
+		acts = slices.DeleteFunc(acts, func(a action) bool { return a.Run == "@compress" || a.Run == "@chmod" })
 	}
 	dir, cfg := m.dir, m.cfg
 	return m.background("", func(ctx context.Context) statusMsg {
@@ -283,9 +288,15 @@ func (m *panel) run(ctx context.Context, cfg config, command string, wait bool, 
 		dst, err := m.peerDir(dir)
 		if err == nil {
 			m.send(progressMsg("Unpacking (Esc cancels)"))
-			err = extractAll(ctx, paths, dst)
+			err = extractAll(ctx, paths, dst, m.bytes("Unpacking"))
 		}
 		return statusMsg{err: err}
+	}
+	if command == "@compress" {
+		return m.compress(ctx, dir, paths)
+	}
+	if command == "@chmod" {
+		return m.chmod(ctx, paths)
 	}
 	if page, ok := strings.CutPrefix(command, "@"); ok {
 		if page != "image" && page != "markdown" && page != "html" {

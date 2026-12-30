@@ -37,7 +37,9 @@ type request struct {
 type reply struct {
 	Dir     string `json:"dir"`
 	Busy    bool   `json:"busy"`
-	Archive bool   `json:"archive"` // Dir holds the archive the panel is in
+	Archive bool   `json:"archive"`         // Dir holds the archive the panel is in
+	File    string `json:"file,omitempty"`  // that archive, if it is not inside another one
+	Inner   string `json:"inner,omitempty"` // the directory in it
 	Error   string `json:"error,omitempty"`
 	Ready   bool   `json:"ready"`           // the start path is open
 	Leaving bool   `json:"leaving"`         // the user is closing agfm

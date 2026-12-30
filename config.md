@@ -46,7 +46,7 @@ of the file, then the defaults. Actions of all matching blocks are joined; the f
 - `$AGFM_OTHER` is the directory of the other panel; a single panel asks for one. In `preview` it is not set to that.
 - `wait = true` keeps the output of an action on the screen until Enter; not for `!`.
 - Instead of a command: `@image`, `@markdown`, `@html` (open, view), `@picture`, `@archive` (preview), `@browse` (open:
-  enter an archive), `@menu` (open: show the actions).
+  enter an archive), `@menu` (open: show the actions), `@extract`, `@compress`, `@chmod` (actions).
 
 ## Example
 

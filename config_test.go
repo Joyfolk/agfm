@@ -107,10 +107,10 @@ actions = [{name = "One", run = "true"}, {name = "Quick Look", run = "own"}]
 		return strings.Join(ns, ",")
 	}
 	for got, want := range map[string]string{
-		names(entry{name: "a.X"}):                            "One,Quick Look,Reveal in Finder,File type",
-		names(entry{name: "a.x"}, entry{name: "b.txt"}):      "Quick Look,Reveal in Finder,File type",
-		names(entry{name: "a.x", dir: true}):                 "Quick Look,Reveal in Finder,File type",
-		names(entry{name: "a.tar.gz"}, entry{name: "b.zip"}): "Extract to the other panel,Quick Look,Reveal in Finder,File type",
+		names(entry{name: "a.X"}):                            "One,Quick Look,Reveal in Finder,File type,Compress,Permissions",
+		names(entry{name: "a.x"}, entry{name: "b.txt"}):      "Quick Look,Reveal in Finder,File type,Compress,Permissions",
+		names(entry{name: "a.x", dir: true}):                 "Quick Look,Reveal in Finder,File type,Compress,Permissions",
+		names(entry{name: "a.tar.gz"}, entry{name: "b.zip"}): "Extract to the other panel,Quick Look,Reveal in Finder,File type,Compress,Permissions",
 	} {
 		if got != want {
 			t.Errorf("got %s, want %s", got, want)
@@ -127,13 +127,13 @@ func TestExtractNeverOverwrites(t *testing.T) {
 	arc := dir + "/it's $(x).tar.gz"
 	makeArchive(t, "-czf", arc, "-C", dir+"/src", "f")
 	os.Mkdir(dir+"/dst", 0o755)
-	if err := extractAll(context.Background(), []string{arc}, dir+"/dst"); err != nil {
+	if err := extractAll(context.Background(), []string{arc}, dir+"/dst", nil); err != nil {
 		t.Fatal(err)
 	}
 	f := dir + "/dst/it's $(x)/f"
 	want(t, f, "new")
 	write(t, f, "mine")
-	if err := extractAll(context.Background(), []string{arc}, dir+"/dst"); err == nil {
+	if err := extractAll(context.Background(), []string{arc}, dir+"/dst", nil); err == nil {
 		t.Error("no error for an existing directory")
 	}
 	want(t, f, "mine")

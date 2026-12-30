@@ -21,13 +21,14 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// archive is an archive opened as a read-only directory tree. The system's tar (libarchive) reads
+// archive is an archive opened as a directory tree; arcwrite.go changes one. The system's tar (libarchive) reads
 // it: zip, tar with any compression, 7z, rar, iso, xar (pkg), cpio, ar (deb).
 //
 // Nothing is unpacked as a whole. Single files are written to a private temporary directory when
 // they are viewed, opened or are archives themselves.
 type archive struct {
 	file   string // real path
+	fi     os.FileInfo
 	title  string // what the user sees instead: "outer.zip/inner.tar"
 	parent *archive
 	member string // path of this archive in parent
@@ -59,7 +60,7 @@ const (
 	maxNames   = 128 << 20 // bytes of all paths
 )
 
-var errReadOnly = errors.New("archives are read-only: F5 copies files out")
+var errReadOnly = errors.New("not inside an archive: F5 copies files out, F8 deletes them")
 
 type archiveFormat int
 
@@ -118,7 +119,7 @@ func openArchive(ctx context.Context, file, title string, limit int64) (*archive
 	if format == formatStream && fi.Size() > limit {
 		return nil, fmt.Errorf("big archive (%s): even its list needs full unpacking; the limit is big_archive in the settings", human(fi.Size()))
 	}
-	a := &archive{file: file, title: title, limit: limit, solid: format != formatRandom && fi.Size() > limit,
+	a := &archive{file: file, fi: fi, title: title, limit: limit, solid: format != formatRandom && fi.Size() > limit,
 		nodes: map[string]*node{}, kids: map[string][]string{}, got: map[string]string{}}
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -409,7 +410,7 @@ func (a *archive) copyOut(ctx context.Context, members []string, dstDir string, 
 		need += size
 		args = append(args, a.pattern(p))
 	}
-	st, err := unpack(ctx, a.file, dstDir, "", need, args...)
+	st, err := unpack(ctx, a.file, dstDir, "", need, t.bytes, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -434,7 +435,7 @@ func freeSpace(dir string) (int64, error) {
 
 // unpack extracts patterns, or everything, into a staging directory in dstDir, or into a new
 // directory sub of it. need is the size as far as it is known.
-func unpack(ctx context.Context, file, dstDir, sub string, need int64, patterns ...string) (staging, error) {
+func unpack(ctx context.Context, file, dstDir, sub string, need int64, report func(done, total int64), patterns ...string) (staging, error) {
 	dstDir, err := filepath.EvalSymlinks(dstDir)
 	if err == nil {
 		err = notStaging(dstDir)
@@ -464,6 +465,10 @@ func unpack(ctx context.Context, file, dstDir, sub string, need int64, patterns 
 			return st, err
 		}
 	}
+	defer watch(ctx, func() (int64, int64) {
+		done, _, _ := dirSize(ctx, into)
+		return done, need
+	}, report)()
 	run, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	go func() {
@@ -501,7 +506,7 @@ func unpack(ctx context.Context, file, dstDir, sub string, need int64, patterns 
 }
 
 // extractAll unpacks whole archives, each into a new directory named after it.
-func extractAll(ctx context.Context, files []string, dstDir string) error {
+func extractAll(ctx context.Context, files []string, dstDir string, report func(done, total int64)) error {
 	for _, f := range files {
 		name := filepath.Base(f)
 		name = strings.TrimSuffix(strings.TrimSuffix(name, filepath.Ext(name)), ".tar")
@@ -512,7 +517,7 @@ func extractAll(ctx context.Context, files []string, dstDir string) error {
 		if _, err := os.Lstat(target); err == nil {
 			return fmt.Errorf("%s already exists", name)
 		}
-		st, err := unpack(ctx, f, dstDir, name, 0)
+		st, err := unpack(ctx, f, dstDir, name, 0, report)
 		if err != nil {
 			return fmt.Errorf("%s: %w", filepath.Base(f), err)
 		}

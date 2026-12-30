@@ -7,7 +7,8 @@ the split, the dialogs and the overlays. Each pane runs one agfm panel.
 
 - Copy, move, rename, and delete to the Trash. An overwritten file goes to the Trash too.
 - Preview of text, code, pictures, PDF and video in the other panel.
-- Archives open like directories, nested ones too. They are read-only.
+- Directories can be merged. The panels can be compared.
+- Archives open like directories, nested ones too. Files can be put into a zip, tar or tar.gz and deleted from it, but not in a nested one.
 - Viewers, editors, actions and colors by file type, in one config file.
 - AI agents can show you files, or ask you to choose some. They cannot change files through agfm.
 
@@ -63,7 +64,8 @@ The most used keys. Digits work as function keys: `5` is F5.
 | `3`, `4` | view, edit |
 | `5`, `6` | copy, move to the other panel |
 | `7`, `8` | new directory, move to the Trash |
-| `!` | actions for this type of file |
+| `!` | actions for this type of file; compress, permissions |
+| `+` | select what differs from the other panel |
 | Ctrl+Q | preview in the other panel |
 | `,` and Ctrl+E | columns, settings |
 | `1`, `0` | all keys, quit |

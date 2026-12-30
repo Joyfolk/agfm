@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -23,6 +24,8 @@ const (
 	SkipAll
 	OverwriteAll
 	Cancel
+	Merge
+	MergeAll
 )
 
 var errCancelled = errors.New("cancelled")
@@ -37,16 +40,19 @@ var trash = func(paths ...string) error {
 	return nil
 }
 
-// transfer copies or moves srcs into dstDir and returns how many were transferred.
+// transfer copies or moves srcs into dstDir and returns how many were transferred completely.
 type transfer struct {
 	move     bool
 	resolve  func(target string) Decision
+	merge    func(target string) Decision // the same for two directories; without it resolve asks
 	progress func(i, n int, name string)
+	bytes    func(done, total int64) // for a file or directory that takes long
+
+	files, dirs *Decision // the answers for all
 }
 
 func (t transfer) run(ctx context.Context, srcs []string, dstDir string) (int, error) {
 	done := 0
-	var all *Decision
 	// The real directory: a symlink could lead elsewhere after the check.
 	dstDir, err := filepath.EvalSymlinks(dstDir)
 	if err == nil {
@@ -56,62 +62,199 @@ func (t transfer) run(ctx context.Context, srcs []string, dstDir string) (int, e
 		return 0, err
 	}
 	for i, src := range srcs {
-		if ctx.Err() != nil {
-			return done, errCancelled
-		}
-		name := filepath.Base(src)
-		// The real parent: overwriting may take away a symlink that src leads through.
-		parent, err := filepath.EvalSymlinks(filepath.Dir(src))
-		if err != nil {
-			return done, err
-		}
-		src = filepath.Join(parent, name)
 		if t.progress != nil {
-			t.progress(i+1, len(srcs), name)
+			t.progress(i+1, len(srcs), filepath.Base(src))
 		}
-		target := filepath.Join(dstDir, name)
-		exists, err := check(src, dstDir, target)
+		all, err := t.item(ctx, src, dstDir, false)
 		if err != nil {
 			return done, err
 		}
-		if exists {
-			d := Cancel
-			if all != nil {
-				d = *all
-			} else {
-				d = t.resolve(target)
-			}
-			switch d {
-			case SkipAll:
-				all = &d
-				continue
-			case Skip:
-				continue
-			case OverwriteAll:
-				all = &d
-			case Overwrite:
-			default:
-				return done, fmt.Errorf("%w: %s already exists", errCancelled, name)
-			}
-			if ctx.Err() != nil { // while the question was open
-				return done, errCancelled
-			}
+		if all {
+			done++
 		}
-		// A question may have been open for long.
-		if now, err := filepath.EvalSymlinks(dstDir); err != nil {
-			return done, err
-		} else if now != dstDir {
-			return done, fmt.Errorf("%s now leads to another directory", dstDir)
-		}
-		if err := notStaging(dstDir); err != nil {
-			return done, err
-		}
-		if err := t.one(ctx, src, dstDir, target, exists); err != nil {
-			return done, err
-		}
-		done++
 	}
 	return done, nil
+}
+
+// item transfers one source; all is false when the user has skipped it or a part of it. nested
+// means a part of two directories that the user merges.
+func (t *transfer) item(ctx context.Context, src, dstDir string, nested bool) (all bool, err error) {
+	if ctx.Err() != nil {
+		return false, errCancelled
+	}
+	name := filepath.Base(src)
+	// The real parent: overwriting may take away a symlink that src leads through.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(src))
+	if err != nil {
+		return false, err
+	}
+	if nested && src != filepath.Join(parent, name) {
+		return false, fmt.Errorf("%s now leads to another directory", filepath.Dir(src))
+	}
+	src = filepath.Join(parent, name)
+	si, err := os.Lstat(src)
+	if err != nil {
+		return false, err
+	}
+	target := filepath.Join(dstDir, name)
+	exists, err := check(src, dstDir, target)
+	if err != nil {
+		return false, err
+	}
+	d := Overwrite
+	if exists {
+		if nested && name == ".DS_Store" { // Finder's view settings are not worth a question
+			return true, nil
+		}
+		if d, err = t.decide(si, target, nested); err != nil {
+			return false, err
+		}
+		if d == Skip {
+			return false, nil
+		}
+		if ctx.Err() != nil { // while the question was open
+			return false, errCancelled
+		}
+	}
+	// A question may have been open for long.
+	if now, err := os.Lstat(src); err != nil {
+		return false, err
+	} else if !os.SameFile(now, si) {
+		return false, fmt.Errorf("%s is now another file", name)
+	}
+	if now, err := filepath.EvalSymlinks(dstDir); err != nil {
+		return false, err
+	} else if now != dstDir {
+		return false, fmt.Errorf("%s now leads to another directory", dstDir)
+	}
+	if err := notStaging(dstDir); err != nil {
+		return false, err
+	}
+	if d == Merge {
+		return t.mergeDirs(ctx, src, target)
+	}
+	return true, t.one(ctx, src, dstDir, target, exists)
+}
+
+// decide returns Skip, Overwrite or Merge.
+func (t *transfer) decide(si os.FileInfo, target string, nested bool) (Decision, error) {
+	ti, err := os.Lstat(target)
+	if err != nil {
+		return Cancel, err
+	}
+	both := t.merge != nil && si.IsDir() && ti.IsDir()
+	if both && nested {
+		return Merge, nil
+	}
+	answer, ask := &t.files, t.resolve
+	if both {
+		answer, ask = &t.dirs, t.merge
+	}
+	// "Overwrite all" was said about files: it does not replace a directory unasked.
+	if a := *answer; a != nil && (both || *a == Skip || t.merge == nil || !si.IsDir() && !ti.IsDir()) {
+		return *a, nil
+	}
+	d := ask(target)
+	switch d {
+	case SkipAll:
+		d = Skip
+		t.files, t.dirs = &d, &d
+	case OverwriteAll:
+		d = Overwrite
+		t.files = &d
+	case MergeAll:
+		d = Merge
+		t.dirs = &d
+	case Skip, Overwrite, Merge:
+	default:
+		return Cancel, fmt.Errorf("%w: %s already exists", errCancelled, filepath.Base(target))
+	}
+	return d, nil
+}
+
+// mergeDirs puts the contents of src into the existing directory target.
+func (t *transfer) mergeDirs(ctx context.Context, src, target string) (bool, error) {
+	own, err := os.Lstat(src)
+	if err != nil {
+		return false, err
+	}
+	es, err := os.ReadDir(src)
+	if err != nil {
+		return false, err
+	}
+	all := true
+	for _, e := range es {
+		if now, err := os.Lstat(src); err != nil { // a question may have been open
+			return false, err
+		} else if !os.SameFile(now, own) {
+			return false, fmt.Errorf("%s is now another directory", src)
+		}
+		ok, err := t.item(ctx, filepath.Join(src, e.Name()), target, true)
+		if err != nil {
+			return false, err
+		}
+		all = all && ok
+	}
+	if !t.move || !all {
+		return all, nil
+	}
+	// Everything has moved, except perhaps .DS_Store. rmdir removes only an empty directory.
+	if err := unix.Rmdir(src); errors.Is(err, unix.ENOTEMPTY) {
+		if left, _ := os.ReadDir(src); len(left) == 1 && left[0].Name() == ".DS_Store" {
+			return true, trash(src)
+		}
+		return false, nil // new files have appeared
+	} else if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// watch reports the progress of an operation that takes longer than a moment, until stop is called.
+func watch(ctx context.Context, size func() (done, total int64), report func(done, total int64)) (stop func()) {
+	if report == nil {
+		return func() {}
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		pause := 500 * time.Millisecond
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(pause):
+			}
+			start := time.Now()
+			done, total := size()
+			if ctx.Err() != nil {
+				return
+			}
+			report(done, total)
+			pause = max(500*time.Millisecond, 10*time.Since(start)) // counting must not slow the work down
+		}
+	}()
+	return func() { cancel(); <-ended }
+}
+
+// grown compares a growing copy with its source.
+func grown(ctx context.Context, src, tmp string) func() (int64, int64) {
+	total := int64(-1)
+	return func() (int64, int64) {
+		if total < 0 {
+			total, _, _ = dirSize(ctx, src)
+		}
+		done, _, _ := dirSize(ctx, tmp)
+		return done, total
+	}
+}
+
+func amount(done, total int64) string {
+	if total <= 0 {
+		return human(done)
+	}
+	return fmt.Sprintf("%s of %s, %d%%", human(done), human(total), min(100, int64(float64(done)/float64(total)*100)))
 }
 
 // check refuses transfers that would destroy their own source, and reports whether target exists.
@@ -196,7 +339,9 @@ func (t transfer) one(ctx context.Context, src, dstDir, target string, exists bo
 	}
 	tmp := filepath.Join(st.dir, filepath.Base(target))
 	// -c clones on APFS and falls back to a real copy; -P keeps symlinks as symlinks.
+	stop := watch(ctx, grown(ctx, src, tmp), t.bytes)
 	out, err := exec.CommandContext(ctx, "/bin/cp", "-cRPp", src, tmp).CombinedOutput()
+	stop()
 	if err != nil {
 		err = fmt.Errorf("cp: %w: %s", err, strings.TrimSpace(string(out)))
 	} else {
